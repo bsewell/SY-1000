@@ -97,6 +97,7 @@ private:
         customDisplay *patchDisplay;
         customDisplay *patchNumDisplay;
         QLabel *deviceHeader;
+        QLabel *bossLogo;
         patchWriteDialog *writeDialog;
         /*customLabelDisplay *temp1Display;
         customLabelDisplay *temp2Display;

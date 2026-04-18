@@ -30,7 +30,7 @@ CONFIG += c++17
 # Qt 6.x qyieldcpu.h triggers this on ARM — suppress until Qt ships a fix.
 QMAKE_CXXFLAGS += -Wno-error=implicit-function-declaration
 TARGET = "SY-1000FloorBoard"
-VERSION = 2026.04.16.192
+VERSION = 2026.04.17.197
 DEFINES += APP_VERSION=\\\"$$VERSION\\\"
 DESTDIR = ./build/packager
 OBJECTS_DIR += build/release
@@ -53,7 +53,7 @@ TRANSLATIONS = i18n/language_fr.ts \
                i18n/language_pl.ts
 
 DEPENDPATH += . ./src
-QT += xml widgets printsupport quick quickwidgets network
+QT += xml widgets printsupport quick quickwidgets network webenginewidgets
 
 # Auto-stamp version in preferences.xml.dist from the .pro VERSION variable.
 # This ensures the embedded version always matches and forces rcc to recompile.

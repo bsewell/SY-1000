@@ -83,6 +83,9 @@ public slots:
     void applyStructureRefresh();
     void setEditDialog(editWindow* editDialog);
     void menuButtonSignal();
+    void showSignalChain();
+    void triggerTuner();
+    void triggerSystem();
     void structure(bool value);
     void update_structure();
     void updateDrop();

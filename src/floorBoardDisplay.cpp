@@ -150,19 +150,6 @@ floorBoardDisplay::floorBoardDisplay(QWidget *parent, QPoint pos)
     this->assign1_Button->setBackgroundVisible(false);
     this->assign1_Button->setLabelPointSize(headerFontPointSize);
 
-    // Boss logo — far-left of the header row
-    this->bossLogo = new QLabel(this);
-    {
-        QPixmap logo(":/images/BOSS.png");
-        if(!logo.isNull())
-        {
-            const int logoH = headerHeight;
-            this->bossLogo->setPixmap(logo.scaledToHeight(logoH, Qt::SmoothTransformation));
-        }
-        this->bossLogo->setAttribute(Qt::WA_TranslucentBackground, true);
-        this->bossLogo->setStyleSheet("background: transparent;");
-    }
-
     // SY-1000 device label
     this->deviceHeader = new QLabel(deviceType, this);
     QFont headerTitleFont("Roboto Condensed", headerTitlePointSize, QFont::Bold);
@@ -177,10 +164,6 @@ floorBoardDisplay::floorBoardDisplay(QWidget *parent, QPoint pos)
     QHBoxLayout *headerLayout = new QHBoxLayout(this);
     headerLayout->setContentsMargins(qRound(8 * ratio), headerTop, qRound(8 * ratio), headerTop);
     headerLayout->setSpacing(qRound(4 * ratio));
-
-    // Far left: Boss logo
-    headerLayout->addWidget(this->bossLogo, 0, Qt::AlignVCenter);
-    headerLayout->addSpacing(qRound(8 * ratio));
 
     // Left: patch info (bank type is already in the combined "[U49-4] NAME" string)
     this->bankTypeLabel->hide();
@@ -492,6 +475,15 @@ void floorBoardDisplay::updateDisplay()
         this->writeButton->setBlink(false);
         this->writeButton->setValue(false);
     };
+}
+
+void floorBoardDisplay::closeMenuPages()
+{
+    if(this->tuner_Button)   this->tuner_Button->setValue(false);
+    if(this->setup_Button)   this->setup_Button->setValue(false);
+    if(this->system_Button)  this->system_Button->setValue(false);
+    if(this->pedal_Button)   this->pedal_Button->setValue(false);
+    if(this->assign1_Button) this->assign1_Button->setValue(false);
 }
 
 void floorBoardDisplay::autoconnect()

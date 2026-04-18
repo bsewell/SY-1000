@@ -4,7 +4,6 @@
         <file alias="default_guitar.syx">patches/default_guitar.syx</file>
         <file alias="default_bass.syx">patches/default_bass.syx</file>
         <file>images/SY-1000FloorBoard.png</file>
-        <file>images/BOSS.png</file>
         <file>images/amp_on.png</file>
         <file>images/amp_off.png</file>
         <file>images/ampswitch.png</file>

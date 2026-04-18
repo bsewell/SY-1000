@@ -67,6 +67,7 @@ public slots:
         void temp5_paste(bool value);
         void save_temp(QString fileName, QString sysxMsg);*/
         void autoconnect();
+        void closeMenuPages();
         void connectSignal(bool value);
         void writeSignal(bool value);
         void connectionResult(QString);
@@ -97,7 +98,6 @@ private:
         customDisplay *patchDisplay;
         customDisplay *patchNumDisplay;
         QLabel *deviceHeader;
-        QLabel *bossLogo;
         patchWriteDialog *writeDialog;
         /*customLabelDisplay *temp1Display;
         customLabelDisplay *temp2Display;

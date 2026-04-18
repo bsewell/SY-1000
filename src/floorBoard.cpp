@@ -1454,6 +1454,28 @@ void floorBoard::menuButtonSignal()
     }
 }
 
+void floorBoard::showSignalChain()
+{
+    if(auto *display = findChild<floorBoardDisplay*>())
+    {
+        display->closeMenuPages();
+    }
+    if(this->editDialog)
+    {
+        this->editDialog->hide();
+    }
+}
+
+void floorBoard::triggerTuner()
+{
+    emit tuner_buttonSignal(true);
+}
+
+void floorBoard::triggerSystem()
+{
+    emit system_buttonSignal(true);
+}
+
 void floorBoard::structure(bool value)
 {
     Q_UNUSED(value);

@@ -41,6 +41,30 @@
 #include "qmlHost.h"
 #include "diagnosticServer.h"
 #include "midiCCHandler.h"
+#include "floorBoard.h"
+#include "floorBoardDisplay.h"
+#include <QDesktopServices>
+#include <QStackedWidget>
+#include <QUrl>
+#include <QWebEngineView>
+#include <functional>
+
+// Clickable nav widget for the top header strip.
+namespace {
+class NavButton : public QWidget
+{
+public:
+    using Callback = std::function<void()>;
+    NavButton(QWidget *parent, Callback cb) : QWidget(parent), callback(std::move(cb))
+    {
+        setCursor(Qt::PointingHandCursor);
+    }
+protected:
+    void mousePressEvent(QMouseEvent *) override { if(callback) callback(); }
+private:
+    Callback callback;
+};
+}
 
 // Platform-dependent sleep routines.
 #ifdef Q_OS_WIN
@@ -98,8 +122,9 @@ mainWindow::mainWindow()
     msgBox->exec();
     msgBox->deleteLater();*/
     //#ifdef Q_PROCESSOR_ARM
+    const int topStripH = int(44*ratio);
     qWarning("MW-A: setFixedSize ratio=%.2f", ratio);
-    this->setFixedSize(1350*ratio, 845*ratio);
+    this->setFixedSize(1350*ratio, 845*ratio + topStripH);
     qWarning("MW-B: constructing floorBoard...");
 
     this->fxsBoard = new floorBoard(this);
@@ -157,7 +182,186 @@ mainWindow::mainWindow()
     qWarning("MW-H: createStatusBar...");
     createStatusBar();
     qWarning("MW-I: setCentralWidget...");
-    setCentralWidget(this->fxsBoard);
+
+    // --- Top header strip (full width, above floorBoard) ---
+    QWidget *topHeader = new QWidget(this);
+    topHeader->setObjectName("topHeader");
+    topHeader->setFixedHeight(topStripH);
+    topHeader->setStyleSheet("QWidget#topHeader { background: #2A2F36; }");
+
+    QHBoxLayout *stripLayout = new QHBoxLayout(topHeader);
+    stripLayout->setContentsMargins(int(14*ratio), int(3*ratio), int(14*ratio), int(3*ratio));
+    stripLayout->setSpacing(int(14*ratio));
+
+    // SY-1000 wordmark — far left (rendered text, no third-party logo)
+    QLabel *leftMark = new QLabel("SY-1000", topHeader);
+    leftMark->setStyleSheet(QString(
+        "background: transparent; color: #FFFFFF; font-weight: 900; "
+        "font-size: %1px; letter-spacing: 2px;").arg(int(20*ratio)));
+    leftMark->setAttribute(Qt::WA_TransparentForMouseEvents);
+    stripLayout->addWidget(leftMark, 0, Qt::AlignVCenter);
+    stripLayout->addSpacing(int(14*ratio));
+
+    // Nav buttons (icon glyph above, label below) — clickable
+    auto makeNavButton = [&](const QString &glyph, const QString &label, bool active,
+                             NavButton::Callback cb) -> NavButton* {
+        NavButton *btn = new NavButton(topHeader, std::move(cb));
+        btn->setStyleSheet("background: transparent;");
+        QVBoxLayout *v = new QVBoxLayout(btn);
+        v->setContentsMargins(int(6*ratio), 0, int(6*ratio), 0);
+        v->setSpacing(0);
+        QLabel *icon = new QLabel(glyph, btn);
+        icon->setAlignment(Qt::AlignCenter);
+        icon->setAttribute(Qt::WA_TransparentForMouseEvents);
+        icon->setStyleSheet(QString("background: transparent; color: %1; font-size: %2px;")
+                            .arg(active ? "#FFFFFF" : "#7A8088")
+                            .arg(int(16*ratio)));
+        QLabel *text = new QLabel(label, btn);
+        text->setAlignment(Qt::AlignCenter);
+        text->setAttribute(Qt::WA_TransparentForMouseEvents);
+        text->setStyleSheet(QString("background: transparent; color: %1; font-size: %2px; font-weight: bold; letter-spacing: 1px;")
+                            .arg(active ? "#FFFFFF" : "#7A8088")
+                            .arg(int(8*ratio)));
+        v->addWidget(icon);
+        v->addWidget(text);
+        return btn;
+    };
+
+    floorBoard *board = this->fxsBoard;
+
+    // --- Body stack: pages swap like an iframe, header stays fixed ---
+    QStackedWidget *bodyStack = new QStackedWidget(this);
+
+    // Page 0 — EDITOR (signal chain)
+    bodyStack->addWidget(this->fxsBoard);
+
+    // Page 1 — LIBRARIAN placeholder
+    QWidget *librarianPage = new QWidget(bodyStack);
+    librarianPage->setStyleSheet("background: #1A1D22;");
+    {
+        QVBoxLayout *lv = new QVBoxLayout(librarianPage);
+        lv->setAlignment(Qt::AlignCenter);
+        QLabel *msg = new QLabel(tr("LIBRARIAN\n\nCreate Liveset — coming soon."), librarianPage);
+        msg->setAlignment(Qt::AlignCenter);
+        msg->setStyleSheet(QString("color: #C0C6CD; font-size: %1px; font-weight: bold; letter-spacing: 2px;")
+                           .arg(int(18*ratio)));
+        lv->addWidget(msg);
+    }
+    bodyStack->addWidget(librarianPage);
+
+    // Page 2 — TONE EXCHANGE (embedded web view)
+    QWebEngineView *toneExchangeView = new QWebEngineView(bodyStack);
+    toneExchangeView->setUrl(QUrl(
+        "https://bosstoneexchange.com/gear/sy-1000/?keyword=&gear=sy-1000"
+        "&view=block&sort=-createDate&from=1&size=24&tag="));
+    bodyStack->addWidget(toneExchangeView);
+
+    // Shared state so TUNER/SYSTEM nav buttons can toggle and clear each other.
+    auto tunerOpen  = std::make_shared<bool>(false);
+    auto systemOpen = std::make_shared<bool>(false);
+    // Remember the last "body page" index so TUNER/SYSTEM overlays return correctly.
+    auto lastBodyIndex = std::make_shared<int>(0);
+
+    auto switchToEditor = [bodyStack, lastBodyIndex]{
+        bodyStack->setCurrentIndex(0);
+        *lastBodyIndex = 0;
+    };
+
+    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x97\x8F"), "EDITOR", true,
+        [board, tunerOpen, systemOpen, switchToEditor]{
+            if(board) board->showSignalChain();
+            *tunerOpen = false;
+            *systemOpen = false;
+            switchToEditor();
+        }));
+    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x98\xB0"), "LIBRARIAN", false,
+        [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
+            if(board) board->showSignalChain();
+            *tunerOpen = false;
+            *systemOpen = false;
+            bodyStack->setCurrentIndex(1);
+            *lastBodyIndex = 1;
+        }));
+    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x97\x86"), "TONE EXCHANGE", false,
+        [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
+            if(board) board->showSignalChain();
+            *tunerOpen = false;
+            *systemOpen = false;
+            bodyStack->setCurrentIndex(2);
+            *lastBodyIndex = 2;
+        }));
+    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x99\xAA"), "TUNER", false,
+        [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
+            if(!board) return;
+            // Tuner overlay lives on the editor page — switch there first.
+            bodyStack->setCurrentIndex(0);
+            *lastBodyIndex = 0;
+            if(*tunerOpen)
+            {
+                board->showSignalChain();
+                *tunerOpen = false;
+            }
+            else
+            {
+                board->triggerTuner();
+                *tunerOpen = true;
+                *systemOpen = false;
+            }
+        }));
+    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x9A\x99"), "SYSTEM", false,
+        [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
+            if(!board) return;
+            bodyStack->setCurrentIndex(0);
+            *lastBodyIndex = 0;
+            if(*systemOpen)
+            {
+                board->showSignalChain();
+                *systemOpen = false;
+            }
+            else
+            {
+                board->triggerSystem();
+                *systemOpen = true;
+                *tunerOpen = false;
+            }
+        }));
+
+    stripLayout->addStretch(1);
+
+    // Mode label — SY-1000 wordmark already shown on the far left.
+    QString modeText = "GUITAR MODE";
+    if(preferences->getPreferences("Window", "BassMode", "bool")=="true") modeText = "BASS MODE";
+    QLabel *deviceTitle = new QLabel(topHeader);
+    deviceTitle->setText(QString("<span style='font-size:%1px; color:#9DA3AA; font-weight:bold; letter-spacing:2px;'>%2</span>")
+                        .arg(int(11*ratio)).arg(modeText));
+    deviceTitle->setStyleSheet("background: transparent;");
+    deviceTitle->setAlignment(Qt::AlignVCenter);
+    deviceTitle->setAttribute(Qt::WA_TransparentForMouseEvents);
+    stripLayout->addWidget(deviceTitle, 0, Qt::AlignVCenter);
+
+    stripLayout->addStretch(1);
+
+    // WRITE pill button — far right (visual only for now)
+    QPushButton *writePill = new QPushButton(QString::fromUtf8("WRITE  \xE2\x96\xBE"), topHeader);
+    writePill->setFixedHeight(int(30*ratio));
+    writePill->setMinimumWidth(int(96*ratio));
+    writePill->setCursor(Qt::PointingHandCursor);
+    writePill->setStyleSheet(QString(
+        "QPushButton { background: transparent; color: #FFFFFF; "
+        "border: 1.5px solid #FFFFFF; border-radius: 4px; "
+        "font-weight: bold; font-size: %1px; letter-spacing: 1px; padding: 0 10px; } "
+        "QPushButton:hover { background: rgba(255,255,255,0.08); }")
+        .arg(int(10*ratio)));
+    stripLayout->addWidget(writePill, 0, Qt::AlignVCenter);
+
+    // Wrap [top strip] + [body stack] as the central widget (iframe pattern).
+    QWidget *central = new QWidget(this);
+    QVBoxLayout *centralLayout = new QVBoxLayout(central);
+    centralLayout->setContentsMargins(0, 0, 0, 0);
+    centralLayout->setSpacing(0);
+    centralLayout->addWidget(topHeader);
+    centralLayout->addWidget(bodyStack);
+    setCentralWidget(central);
 
     // Header controls are rendered directly by floorBoardDisplay.
 

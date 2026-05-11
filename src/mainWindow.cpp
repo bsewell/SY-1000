@@ -22,6 +22,7 @@
 ****************************************************************************/
 
 #include <QtWidgets>
+#include <QGraphicsOpacityEffect>
 #include <QWhatsThis>
 #include <QFileInfo>
 #include "mainWindow.h"
@@ -64,6 +65,135 @@ protected:
 private:
     Callback callback;
 };
+
+// Boss-style nav glyph painter. All glyphs share a square `size`-px canvas so
+// the icon column stays optically consistent across the five nav cells.
+enum class NavGlyph { Editor, Librarian, ToneExchange, Tuner, System };
+
+QPixmap makeNavGlyph(NavGlyph g, int size)
+{
+    QPixmap pm(size, size);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    const QColor ink(255, 255, 255);
+    const qreal w = size;
+    const qreal h = size;
+
+    switch(g)
+    {
+    case NavGlyph::Editor: {
+        // Knob: ring + tick mark at 12 o'clock.
+        QPen ring(ink, w * 0.10);
+        ring.setCapStyle(Qt::RoundCap);
+        p.setPen(ring);
+        p.setBrush(Qt::NoBrush);
+        const qreal pad = w * 0.16;
+        p.drawEllipse(QRectF(pad, pad, w - 2*pad, h - 2*pad));
+        QPen tick(ink, w * 0.12);
+        tick.setCapStyle(Qt::RoundCap);
+        p.setPen(tick);
+        p.drawLine(QPointF(w/2.0, pad + w*0.05),
+                   QPointF(w/2.0, h/2.0 - w*0.03));
+        break;
+    }
+    case NavGlyph::Librarian: {
+        // Rows: a leading dot + a longer bar, repeated 4×.
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        const qreal rowH = h * 0.10;
+        const qreal gap  = h * 0.08;
+        const qreal x0   = w * 0.18;
+        const qreal y0   = (h - (4*rowH + 3*gap)) / 2.0;
+        const qreal dotW = rowH;
+        const qreal barX = x0 + dotW + w * 0.06;
+        const qreal barW = w - barX - w * 0.18;
+        for(int i = 0; i < 4; ++i)
+        {
+            const qreal y = y0 + i * (rowH + gap);
+            p.drawRect(QRectF(x0,   y, dotW, rowH));
+            p.drawRect(QRectF(barX, y, barW, rowH));
+        }
+        break;
+    }
+    case NavGlyph::ToneExchange: {
+        // Four diamonds in a 2×2 cross pattern.
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        const qreal d = w * 0.26;          // diamond bbox side
+        const qreal cx = w / 2.0;
+        const qreal cy = h / 2.0;
+        const qreal off = d * 0.55;
+        auto diamond = [&](qreal x, qreal y){
+            QPolygonF poly;
+            poly << QPointF(x, y - d/2.0) << QPointF(x + d/2.0, y)
+                 << QPointF(x, y + d/2.0) << QPointF(x - d/2.0, y);
+            p.drawPolygon(poly);
+        };
+        diamond(cx - off, cy - off);
+        diamond(cx + off, cy - off);
+        diamond(cx - off, cy + off);
+        diamond(cx + off, cy + off);
+        break;
+    }
+    case NavGlyph::Tuner: {
+        // Tuning fork, tilted -20° to mirror Boss's header artwork.
+        p.save();
+        p.translate(w / 2.0, h / 2.0);
+        p.rotate(-20);
+        p.translate(-w / 2.0, -h / 2.0);
+
+        QPen pen(ink, w * 0.10);
+        pen.setCapStyle(Qt::RoundCap);
+        pen.setJoinStyle(Qt::MiterJoin);
+        p.setPen(pen);
+        p.setBrush(Qt::NoBrush);
+
+        const qreal cx        = w / 2.0;
+        const qreal prongTop  = h * 0.16;
+        const qreal yoke      = h * 0.56;
+        const qreal prongOff  = w * 0.18;
+        const qreal stemBot   = h * 0.78;
+        const qreal baseR     = w * 0.08;
+        const qreal yokeR     = w * 0.10;
+
+        p.drawLine(QPointF(cx - prongOff, prongTop),
+                   QPointF(cx - prongOff, yoke - yokeR));
+        p.drawLine(QPointF(cx + prongOff, prongTop),
+                   QPointF(cx + prongOff, yoke - yokeR));
+        QPainterPath yokePath;
+        yokePath.moveTo(cx - prongOff, yoke - yokeR);
+        yokePath.quadTo(cx - prongOff, yoke, cx, yoke);
+        yokePath.quadTo(cx + prongOff, yoke, cx + prongOff, yoke - yokeR);
+        p.drawPath(yokePath);
+        p.drawLine(QPointF(cx, yoke), QPointF(cx, stemBot));
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        p.drawEllipse(QPointF(cx, stemBot + baseR * 0.4), baseR, baseR);
+        p.restore();
+        break;
+    }
+    case NavGlyph::System: {
+        // Hamburger: three horizontal bars.
+        p.setPen(Qt::NoPen);
+        p.setBrush(ink);
+        const qreal barH = h * 0.10;
+        const qreal gap  = h * 0.14;
+        const qreal x0   = w * 0.18;
+        const qreal barW = w - 2*x0;
+        const qreal totalH = 3*barH + 2*gap;
+        const qreal y0 = (h - totalH) / 2.0;
+        for(int i = 0; i < 3; ++i)
+        {
+            p.drawRect(QRectF(x0, y0 + i*(barH + gap), barW, barH));
+        }
+        break;
+    }
+    }
+    p.end();
+    return pm;
+}
 }
 
 // Platform-dependent sleep routines.
@@ -122,7 +252,7 @@ mainWindow::mainWindow()
     msgBox->exec();
     msgBox->deleteLater();*/
     //#ifdef Q_PROCESSOR_ARM
-    const int topStripH = int(44*ratio);
+    const int topStripH = int(48*ratio);
     qWarning("MW-A: setFixedSize ratio=%.2f", ratio);
     this->setFixedSize(1350*ratio, 845*ratio + topStripH);
     qWarning("MW-B: constructing floorBoard...");
@@ -184,46 +314,63 @@ mainWindow::mainWindow()
     qWarning("MW-I: setCentralWidget...");
 
     // --- Top header strip (full width, above floorBoard) ---
+    // Boss Tone Studio layout, mirrored from the official app:
+    //   bg=#313A47, height=48px, logo 0..160, nav group 160..352 (3×64),
+    //   tuner+system pushed against the SY-1000 GUITAR MODE label.
     QWidget *topHeader = new QWidget(this);
     topHeader->setObjectName("topHeader");
     topHeader->setFixedHeight(topStripH);
-    topHeader->setStyleSheet("QWidget#topHeader { background: #2A2F36; }");
+    topHeader->setStyleSheet("QWidget#topHeader { background: #313A47; }");
 
     QHBoxLayout *stripLayout = new QHBoxLayout(topHeader);
-    stripLayout->setContentsMargins(int(14*ratio), int(3*ratio), int(14*ratio), int(3*ratio));
-    stripLayout->setSpacing(int(14*ratio));
+    stripLayout->setContentsMargins(0, 0, int(14*ratio), 0);
+    stripLayout->setSpacing(0);
 
-    // SY-1000 wordmark — far left (rendered text, no third-party logo)
-    QLabel *leftMark = new QLabel("SY-1000", topHeader);
-    leftMark->setStyleSheet(QString(
-        "background: transparent; color: #FFFFFF; font-weight: 900; "
-        "font-size: %1px; letter-spacing: 2px;").arg(int(20*ratio)));
-    leftMark->setAttribute(Qt::WA_TransparentForMouseEvents);
-    stripLayout->addWidget(leftMark, 0, Qt::AlignVCenter);
-    stripLayout->addSpacing(int(14*ratio));
+    // Far-left wordmark — rendered text, no third-party logo asset shipped.
+    // Compact sizing to match the BOSS-logo footprint in the reference.
+    QLabel *headerLogo = new QLabel("SY-1000", topHeader);
+    headerLogo->setFixedSize(int(140*ratio), topStripH);
+    headerLogo->setAlignment(Qt::AlignCenter);
+    headerLogo->setAttribute(Qt::WA_TransparentForMouseEvents);
+    headerLogo->setStyleSheet(QString(
+        "background: transparent; color: #FFFFFF; font-weight: 800; "
+        "font-size: %1px; letter-spacing: 1px;").arg(int(15*ratio)));
+    stripLayout->addWidget(headerLogo, 0, Qt::AlignVCenter);
 
-    // Nav buttons (icon glyph above, label below) — clickable
-    auto makeNavButton = [&](const QString &glyph, const QString &label, bool active,
+    // Nav buttons — glyph painted at 2× then scaled for crispness, caps label below.
+    auto makeNavButton = [&](NavGlyph glyph, const QString &label, bool active,
                              NavButton::Callback cb) -> NavButton* {
         NavButton *btn = new NavButton(topHeader, std::move(cb));
+        btn->setFixedSize(int(92*ratio), topStripH);
         btn->setStyleSheet("background: transparent;");
         QVBoxLayout *v = new QVBoxLayout(btn);
-        v->setContentsMargins(int(6*ratio), 0, int(6*ratio), 0);
+        v->setContentsMargins(int(2*ratio), int(5*ratio), int(2*ratio), int(3*ratio));
         v->setSpacing(0);
-        QLabel *icon = new QLabel(glyph, btn);
+
+        QLabel *icon = new QLabel(btn);
         icon->setAlignment(Qt::AlignCenter);
         icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-        icon->setStyleSheet(QString("background: transparent; color: %1; font-size: %2px;")
-                            .arg(active ? "#FFFFFF" : "#7A8088")
-                            .arg(int(16*ratio)));
+        icon->setStyleSheet("background: transparent;");
+        const int iconPx = int(24*ratio);
+        icon->setPixmap(makeNavGlyph(glyph, iconPx * 2)
+                         .scaledToHeight(iconPx, Qt::SmoothTransformation));
+
         QLabel *text = new QLabel(label, btn);
         text->setAlignment(Qt::AlignCenter);
         text->setAttribute(Qt::WA_TransparentForMouseEvents);
-        text->setStyleSheet(QString("background: transparent; color: %1; font-size: %2px; font-weight: bold; letter-spacing: 1px;")
-                            .arg(active ? "#FFFFFF" : "#7A8088")
-                            .arg(int(8*ratio)));
-        v->addWidget(icon);
-        v->addWidget(text);
+        text->setFont(QFont("Roboto Condensed", qMax(8, int(9*fratio)), QFont::Bold));
+        text->setStyleSheet(
+            "background: transparent; color: #FFFFFF; letter-spacing: 1px;");
+
+        v->addWidget(icon, 0, Qt::AlignHCenter);
+        v->addWidget(text, 0, Qt::AlignHCenter);
+
+        if(!active)
+        {
+            QGraphicsOpacityEffect *fx = new QGraphicsOpacityEffect(btn);
+            fx->setOpacity(0.55);
+            btn->setGraphicsEffect(fx);
+        }
         return btn;
     };
 
@@ -267,14 +414,14 @@ mainWindow::mainWindow()
         *lastBodyIndex = 0;
     };
 
-    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x97\x8F"), "EDITOR", true,
+    stripLayout->addWidget(makeNavButton(NavGlyph::Editor, "EDITOR", true,
         [board, tunerOpen, systemOpen, switchToEditor]{
             if(board) board->showSignalChain();
             *tunerOpen = false;
             *systemOpen = false;
             switchToEditor();
         }));
-    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x98\xB0"), "LIBRARIAN", false,
+    stripLayout->addWidget(makeNavButton(NavGlyph::Librarian, "LIBRARIAN", false,
         [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
             if(board) board->showSignalChain();
             *tunerOpen = false;
@@ -282,7 +429,7 @@ mainWindow::mainWindow()
             bodyStack->setCurrentIndex(1);
             *lastBodyIndex = 1;
         }));
-    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x97\x86"), "TONE EXCHANGE", false,
+    stripLayout->addWidget(makeNavButton(NavGlyph::ToneExchange, "TONE EXCHANGE", false,
         [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
             if(board) board->showSignalChain();
             *tunerOpen = false;
@@ -290,7 +437,7 @@ mainWindow::mainWindow()
             bodyStack->setCurrentIndex(2);
             *lastBodyIndex = 2;
         }));
-    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x99\xAA"), "TUNER", false,
+    stripLayout->addWidget(makeNavButton(NavGlyph::Tuner, "TUNER", false,
         [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
             if(!board) return;
             // Tuner overlay lives on the editor page — switch there first.
@@ -308,7 +455,7 @@ mainWindow::mainWindow()
                 *systemOpen = false;
             }
         }));
-    stripLayout->addWidget(makeNavButton(QString::fromUtf8("\xE2\x9A\x99"), "SYSTEM", false,
+    stripLayout->addWidget(makeNavButton(NavGlyph::System, "SYSTEM", false,
         [board, bodyStack, lastBodyIndex, tunerOpen, systemOpen]{
             if(!board) return;
             bodyStack->setCurrentIndex(0);
@@ -326,9 +473,8 @@ mainWindow::mainWindow()
             }
         }));
 
-    stripLayout->addStretch(1);
+    stripLayout->addSpacing(int(96*ratio));
 
-    // Mode label — SY-1000 wordmark already shown on the far left.
     QString modeText = "GUITAR MODE";
     if(preferences->getPreferences("Window", "BassMode", "bool")=="true") modeText = "BASS MODE";
     QLabel *deviceTitle = new QLabel(topHeader);
@@ -341,17 +487,16 @@ mainWindow::mainWindow()
 
     stripLayout->addStretch(1);
 
-    // WRITE pill button — far right (visual only for now)
-    QPushButton *writePill = new QPushButton(QString::fromUtf8("WRITE  \xE2\x96\xBE"), topHeader);
-    writePill->setFixedHeight(int(30*ratio));
-    writePill->setMinimumWidth(int(96*ratio));
+    // WRITE pill button — far right. Boss spec: 64×24, white text + outline.
+    QPushButton *writePill = new QPushButton(QString::fromUtf8("WRITE \xE2\x96\xBE"), topHeader);
+    writePill->setFixedSize(int(80*ratio), int(24*ratio));
     writePill->setCursor(Qt::PointingHandCursor);
     writePill->setStyleSheet(QString(
         "QPushButton { background: transparent; color: #FFFFFF; "
-        "border: 1.5px solid #FFFFFF; border-radius: 4px; "
-        "font-weight: bold; font-size: %1px; letter-spacing: 1px; padding: 0 10px; } "
+        "border: 1px solid rgba(255,255,255,0.64); border-radius: 2px; "
+        "font-weight: 600; font-size: %1px; letter-spacing: 1px; padding: 0 8px; } "
         "QPushButton:hover { background: rgba(255,255,255,0.08); }")
-        .arg(int(10*ratio)));
+        .arg(int(11*ratio)));
     stripLayout->addWidget(writePill, 0, Qt::AlignVCenter);
 
     // Wrap [top strip] + [body stack] as the central widget (iframe pattern).

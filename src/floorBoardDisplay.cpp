@@ -24,6 +24,7 @@
 #include <QChar>
 #include <QComboBox>
 #include <QLabel>
+#include <QPushButton>
 #include "floorBoardDisplay.h"
 #include "Preferences.h"
 #include "preferencesDialog.h"
@@ -104,9 +105,12 @@ floorBoardDisplay::floorBoardDisplay(QWidget *parent, QPoint pos)
     this->patchDisplay->setAttribute(Qt::WA_TranslucentBackground, true);
     this->patchDisplay->setMinimumWidth(qRound(200 * ratio));
 
-    QString version = preferences->getPreferences("General", "Application", "version");
-    this->patchDisplay->setMainText(deviceType + tr(" FloorBoard"));
-    this->patchDisplay->setSubText(tr("v") + version);
+    // Plain placeholder — the two-tone rendering happens via bankPatchTag /
+    // patchNameTag below; customDisplay stays in the tree for legacy callers
+    // but its width-fitting loop chokes on HTML, so we keep its text minimal.
+    this->patchDisplay->setMainText(tr(""));
+    this->patchDisplay->setSubText(tr(""));
+    this->patchDisplay->hide();
 
     initPatch = new initPatchListMenu(QRect(0, 0, qRound(130*ratio), headerHeight), this);
     initPatch->setFont(Mfont);
@@ -165,24 +169,92 @@ floorBoardDisplay::floorBoardDisplay(QWidget *parent, QPoint pos)
     headerLayout->setContentsMargins(qRound(8 * ratio), headerTop, qRound(8 * ratio), headerTop);
     headerLayout->setSpacing(qRound(4 * ratio));
 
-    // Left: patch info (bank type is already in the combined "[U49-4] NAME" string)
+    // Left: patch info — Boss two-tone "[P01-1]  INIT PATCH".
+    // Cyan bank/patch tag + white name, rendered as two regular QLabels (HTML
+    // in customDisplay breaks its width-fit loop).
     this->bankTypeLabel->hide();
     headerLayout->addWidget(this->patchDisplay, 0, Qt::AlignVCenter);
-    headerLayout->addWidget(initPatch,          0, Qt::AlignVCenter);
 
-    headerLayout->addStretch(1);
+    this->bankPatchTag = new QLabel("[P01-1]", this);
+    this->bankPatchTag->setAttribute(Qt::WA_TranslucentBackground, true);
+    this->bankPatchTag->setStyleSheet(QString(
+        "background: transparent; color: #33D6FF; font-weight: 900; "
+        "letter-spacing: 1px; font-size: %1px;")
+        .arg(qMax(15, int(16 * fratio))));
 
-    // Right: toolbar buttons — uniform spacing, all centred on the same baseline
-    headerLayout->addWidget(this->connectButton,  0, Qt::AlignVCenter);
-    headerLayout->addWidget(this->writeButton,    0, Qt::AlignVCenter);
+    this->patchNameTag = new QLabel("INIT PATCH", this);
+    this->patchNameTag->setAttribute(Qt::WA_TranslucentBackground, true);
+    this->patchNameTag->setStyleSheet(QString(
+        "background: transparent; color: #FFFFFF; font-weight: 900; "
+        "letter-spacing: 1px; font-size: %1px;")
+        .arg(qMax(15, int(16 * fratio))));
+
+    headerLayout->addWidget(this->bankPatchTag, 0, Qt::AlignVCenter);
     headerLayout->addSpacing(qRound(8 * ratio));
-    headerLayout->addWidget(this->tuner_Button,   0, Qt::AlignVCenter);
-    headerLayout->addWidget(this->setup_Button,   0, Qt::AlignVCenter);
-    headerLayout->addWidget(this->system_Button,  0, Qt::AlignVCenter);
-    headerLayout->addWidget(this->pedal_Button,   0, Qt::AlignVCenter);
-    headerLayout->addWidget(this->assign1_Button, 0, Qt::AlignVCenter);
-    headerLayout->addSpacing(qRound(8 * ratio));
-    headerLayout->addWidget(this->deviceHeader,   0, Qt::AlignVCenter);
+    headerLayout->addWidget(this->patchNameTag, 0, Qt::AlignVCenter);
+
+    // initPatch dropdown ("Quick load patches" placeholder) — hidden from view
+    // but kept in the tree so existing signal/slot wiring continues to work.
+    initPatch->hide();
+
+    // GK badge + CTL/EXP pill — Boss positions these right of the patch name.
+    // Rendered from scratch (no third-party assets) — italic "GK" in a bordered box.
+    {
+        const int gkW     = qRound(40 * ratio);
+        const int gkH     = qRound(22 * ratio);
+        const int pillW   = qRound(100 * ratio);
+        const int pillH   = qRound(22 * ratio);
+
+        QLabel *gkIcon = new QLabel("GK", this);
+        gkIcon->setFixedSize(gkW, gkH);
+        gkIcon->setAlignment(Qt::AlignCenter);
+        gkIcon->setStyleSheet(QString(
+            "background: transparent; color: #FFFFFF; "
+            "border: 1px solid rgba(255,255,255,0.64); border-radius: 2px; "
+            "font-family: 'Roboto Condensed'; font-style: italic; font-weight: 900; "
+            "font-size: %1px; letter-spacing: 1px;")
+            .arg(qMax(11, int(13 * fratio))));
+
+        QPushButton *ctlExpBtn = new QPushButton(tr("CTL/EXP"), this);
+        ctlExpBtn->setFixedSize(pillW, pillH);
+        ctlExpBtn->setCursor(Qt::PointingHandCursor);
+        ctlExpBtn->setStyleSheet(QString(
+            "QPushButton { background: transparent; color: #FFFFFF; "
+            "border: 1px solid rgba(255,255,255,0.64); border-radius: 2px; "
+            "font-size: %1px; letter-spacing: 1px; padding: 0 6px; } "
+            "QPushButton:hover { background: rgba(255,255,255,0.08); } "
+            "QPushButton:checked { background: rgba(51,214,255,0.18); "
+            "border: 1px solid #33D6FF; color: #33D6FF; }")
+            .arg(qMax(11, int(12 * fratio))));
+        ctlExpBtn->setCheckable(true);
+
+        // Route CTL/EXP through the hidden pedal_Button so the existing
+        // pedal_buttonSignal → menuPage_pdl path keeps working.
+        QObject::connect(ctlExpBtn, &QPushButton::toggled,
+                         this->pedal_Button, &customPanelButton::setValue);
+        QObject::connect(this->pedal_Button, qOverload<bool>(&customPanelButton::valueChanged),
+                         ctlExpBtn, &QPushButton::setChecked);
+
+        // Right-aligned under "GUITAR MODE" — stretch before, modest margin after.
+        headerLayout->addStretch(1);
+        headerLayout->addWidget(gkIcon,    0, Qt::AlignVCenter);
+        headerLayout->addSpacing(qRound(14 * ratio));
+        headerLayout->addWidget(ctlExpBtn, 0, Qt::AlignVCenter);
+        headerLayout->addSpacing(qRound(120 * ratio));
+    }
+
+    // Right-side toolbar duplicates the top header's nav — hide rather than delete
+    // so existing signal/slot wiring continues to function.
+    this->connectButton->hide();
+    this->writeButton->hide();
+    this->tuner_Button->hide();
+    this->setup_Button->hide();
+    this->system_Button->hide();
+    this->pedal_Button->hide();
+    this->assign1_Button->hide();
+
+    // SY-1000 device label is redundant with the top-header wordmark.
+    this->deviceHeader->hide();
 
     // Make the patch display main label use full height, vertically centered.
     {
@@ -290,14 +362,15 @@ void floorBoardDisplay::setPos(QPoint newPos)
     this->move(newPos);
     this->pos = newPos;
 
-    // Compute display width from parent size minus our X offset.
-    if(this->parentWidget())
+    // Pull width from the top-level window so we get the final geometry, not the
+    // partially-built parent's width at first call. Stretch in headerLayout
+    // then pushes GK / CTL-EXP to the right edge.
+    QWidget *top = this->window();
+    const int refW = (top ? top->width() : this->parentWidget() ? this->parentWidget()->width() : 0);
+    const int availableWidth = refW - newPos.x();
+    if(availableWidth > 0)
     {
-        const int availableWidth = this->parentWidget()->width() - newPos.x();
-        if(availableWidth > 0)
-        {
-            this->setFixedWidth(availableWidth);
-        }
+        this->setFixedWidth(availableWidth);
     }
 }
 
@@ -320,18 +393,21 @@ void floorBoardDisplay::setValueDisplay(QString fxName, QString valueName, QStri
 
 void floorBoardDisplay::updateCombinedPatchDisplay()
 {
-    // Combine "[U45-3]  BIG BALLAD" into a single string like Boss Tone Studio.
-    QString combined;
-    if(!this->currentBankPatchStr.isEmpty())
+    // Two-tone like Boss Tone Studio: cyan "[U45-3]" + white "BIG BALLAD".
+    const QString tag  = this->currentBankPatchStr.isEmpty() ? QStringLiteral("[P01-1]")
+                                                             : this->currentBankPatchStr;
+    const QString name = this->patchName.isEmpty() ? tr("INIT PATCH")
+                                                   : this->patchName;
+    if(this->bankPatchTag)
     {
-        combined = this->currentBankPatchStr + "  " + this->patchName;
+        this->bankPatchTag->setText(tag);
+        this->bankPatchTag->adjustSize();
     }
-    else if(!this->patchName.isEmpty())
+    if(this->patchNameTag)
     {
-        combined = this->patchName;
+        this->patchNameTag->setText(name);
+        this->patchNameTag->adjustSize();
     }
-    this->patchDisplay->setMainText(combined);
-    this->patchDisplay->setSubText(tr(""));
 }
 
 void floorBoardDisplay::setPatchDisplay(QString patchName)

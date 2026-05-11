@@ -134,6 +134,8 @@ private:
         QString patchName;
         QString currentBankPatchStr;
         QLabel *bankTypeLabel;
+        QLabel *bankPatchTag = nullptr;   // cyan "[U45-3]"
+        QLabel *patchNameTag = nullptr;   // white "BIG BALLAD"
         void updateCombinedPatchDisplay();
         /*QString temp1_sysxMsg;
         QString temp2_sysxMsg;

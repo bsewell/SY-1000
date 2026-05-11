@@ -31,7 +31,11 @@ Item {
 
     Component.onCompleted: {
         if (hex0 !== "") {
-            label = paramBridge.getLabel(hex0, hex1, hex2, hex3)
+            // Honour an explicit label from the caller; only fall back to
+            // paramBridge when nothing was passed in.
+            if (label === "") {
+                label = paramBridge.getLabel(hex0, hex1, hex2, hex3)
+            }
             minValue = paramBridge.getMin(hex0, hex1, hex2, hex3)
             maxValue = paramBridge.getMax(hex0, hex1, hex2, hex3)
             value = paramBridge.getValue(hex0, hex1, hex2, hex3)

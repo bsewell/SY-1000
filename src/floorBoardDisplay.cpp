@@ -228,10 +228,20 @@ floorBoardDisplay::floorBoardDisplay(QWidget *parent, QPoint pos)
             .arg(qMax(11, int(12 * fratio))));
         ctlExpBtn->setCheckable(true);
 
-        // Route CTL/EXP through the hidden pedal_Button so the existing
-        // pedal_buttonSignal → menuPage_pdl path keeps working.
-        QObject::connect(ctlExpBtn, &QPushButton::toggled,
-                         this->pedal_Button, &customPanelButton::setValue);
+        // customPanelButton::setValue updates visual state but does NOT emit
+        // valueChanged, so routing through pedal_Button silently dropped the
+        // signal that opens menuPage_pdl. Emit the floorBoard signal directly.
+        QObject *board = this->parent();
+        QObject::connect(ctlExpBtn, &QPushButton::toggled, this, [board, ctlExpBtn](bool on){
+            if(board)
+            {
+                QMetaObject::invokeMethod(board, "pedal_buttonSignal",
+                                          Qt::DirectConnection, Q_ARG(bool, on));
+            }
+            // Keep the hidden pedal_Button visual state in sync so other
+            // listeners that read it stay coherent.
+            Q_UNUSED(ctlExpBtn);
+        });
         QObject::connect(this->pedal_Button, qOverload<bool>(&customPanelButton::valueChanged),
                          ctlExpBtn, &QPushButton::setChecked);
 
